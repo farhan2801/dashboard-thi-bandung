@@ -1,6 +1,11 @@
 /**
- * run.mjs — titik masuk pipeline: ambil → agregasi → riwayat → tulis JSON.
- * Jalankan: npm run update-data   (dijalankan otomatis oleh GitHub Actions tiap 3 jam)
+ * run.mjs — titik masuk pipeline: cek → ambil → agregasi → riwayat → tulis JSON.
+ * Jalankan: npm run update-data            (otomatis oleh GitHub Actions setiap jam)
+ *           npm run update-data -- --paksa (ambil ulang walau prakiraan BMKG belum berubah)
+ *
+ * Pembaruan mengikuti BMKG: setiap jam pipeline hanya mengecek beberapa kelurahan.
+ * Proses lengkap (151 kelurahan) dijalankan hanya bila BMKG sudah merilis prakiraan baru
+ * (analysis_date berubah), atau bila pembaruan sebelumnya belum lengkap.
  *
  * Keluaran (folder public/data):
  *   latest.json          prakiraan terbaru 30 kecamatan
@@ -11,19 +16,51 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ambilSemua } from './fetch-bmkg.mjs';
+import { ambilSemua, ambilKelurahan } from './fetch-bmkg.mjs';
 import { agregasi } from './aggregate.mjs';
 import { perbaruiRiwayat, tulisRiwayatTerkini } from './history.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIR_DATA = path.join(ROOT, 'public', 'data');
-const DIR_RIWAYAT = path.join(DIR_DATA, 'history');
 // Naikkan angka ini bila cara pengolahan berubah sehingga riwayat lama tidak sebanding lagi.
 const VERSI_DATA = 2;
 
-export async function jalankan({ fetchFn = fetch, jedaMs, log = console.log } = {}) {
+const bacaMeta = (dir) => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf8')); } catch { return {}; } };
+
+/**
+ * Cek cepat: ambil prakiraan 3 kelurahan dari kecamatan berbeda (awal, tengah, akhir daftar)
+ * dan kembalikan analysis_date terbaru yang dilaporkan BMKG (null bila semua gagal).
+ */
+export async function cekPrakiraanBMKG(wilayah, { fetchFn = fetch, log = console.log } = {}) {
+  const kec = wilayah.kecamatan;
+  const sampel = [kec[0], kec[Math.floor(kec.length / 2)], kec.at(-1)].map((k) => k.kelurahan[0].kode);
+  const tanggal = [];
+  for (const kode of sampel) {
+    const r = await ambilKelurahan(kode, fetchFn);
+    for (const s of r.slots) if (s.analysis_date) tanggal.push(s.analysis_date);
+  }
+  tanggal.sort();
+  const terbaru = tanggal.at(-1) ?? null;
+  log(`Cek BMKG: prakiraan terbaru ${terbaru ?? '(tidak dapat dicek)'}.`);
+  return terbaru;
+}
+
+export async function jalankan({ fetchFn = fetch, jedaMs, log = console.log, paksa = false, dirData = DIR_DATA } = {}) {
+  const dirRiwayat = path.join(dirData, 'history');
   const wilayah = JSON.parse(fs.readFileSync(path.join(ROOT, 'config', 'wilayah.json'), 'utf8'));
   const daftar = wilayah.kecamatan.flatMap((k) => k.kelurahan.map((kel) => kel.kode));
+  const metaLama = bacaMeta(dirData);
+
+  // Lewati bila BMKG belum merilis prakiraan baru dan data sebelumnya sudah lengkap & sebanding.
+  const dataLamaLayak = !metaLama.contoh && (metaLama.versi_data ?? 1) >= VERSI_DATA &&
+    Boolean(metaLama.analysis_date) && (metaLama.gagal ?? []).length === 0;
+  if (!paksa && dataLamaLayak) {
+    const terbaru = await cekPrakiraanBMKG(wilayah, { fetchFn, log });
+    if (terbaru && terbaru <= metaLama.analysis_date) {
+      log(`Prakiraan BMKG belum berubah (${metaLama.analysis_date}). Data tidak diperbarui.`);
+      return { dilewati: true, analysis_date: metaLama.analysis_date };
+    }
+  }
 
   log(`Mengambil prakiraan BMKG untuk ${daftar.length} kelurahan...`);
   const hasil = await ambilSemua(daftar, { fetchFn, jedaMs, log });
@@ -39,24 +76,23 @@ export async function jalankan({ fetchFn = fetch, jedaMs, log = console.log } = 
 
   // Riwayat dihapus bila berasal dari data contoh atau dari versi pipeline lama
   // (versi 1 belum menyelaraskan jam slot antarkelurahan), supaya tidak tercampur.
-  const metaLama = (() => { try { return JSON.parse(fs.readFileSync(path.join(DIR_DATA, 'meta.json'), 'utf8')); } catch { return {}; } })();
   if (metaLama.contoh || (metaLama.versi_data ?? 1) < VERSI_DATA) {
-    fs.rmSync(DIR_RIWAYAT, { recursive: true, force: true });
+    fs.rmSync(dirRiwayat, { recursive: true, force: true });
     log('Riwayat lama (data contoh / versi pipeline lama) dihapus.');
   }
 
-  fs.mkdirSync(DIR_DATA, { recursive: true });
+  fs.mkdirSync(dirData, { recursive: true });
   const sekarang = new Date().toISOString();
-  fs.writeFileSync(path.join(DIR_DATA, 'latest.json'), JSON.stringify({
+  fs.writeFileSync(path.join(dirData, 'latest.json'), JSON.stringify({
     generated_at: sekarang,
     analysis_date: agregat.analysis_date,
     kecamatan: agregat.kecamatan,
   }));
 
-  const bulan = perbaruiRiwayat(DIR_RIWAYAT, agregat);
-  tulisRiwayatTerkini(DIR_RIWAYAT);
+  const bulan = perbaruiRiwayat(dirRiwayat, agregat);
+  tulisRiwayatTerkini(dirRiwayat);
 
-  fs.writeFileSync(path.join(DIR_DATA, 'meta.json'), JSON.stringify({
+  fs.writeFileSync(path.join(dirData, 'meta.json'), JSON.stringify({
     contoh: false,
     versi_data: VERSI_DATA,
     kisi_jam_wib: [0, 1, 2].map((j) => agregat.kisi_jam + j * 3).map((j) => `${String(j).padStart(2, '0')}.00`).join(', ') + ', …',
@@ -70,13 +106,14 @@ export async function jalankan({ fetchFn = fetch, jedaMs, log = console.log } = 
     sumber: 'BMKG (Badan Meteorologi, Klimatologi, dan Geofisika)',
   }, null, 2));
 
-  log(`Selesai. ${Object.keys(agregat.kecamatan).length} kecamatan ditulis ke public/data.`);
-  return agregat;
+  log(`Selesai. Prakiraan BMKG ${agregat.analysis_date}; ${Object.keys(agregat.kecamatan).length} kecamatan ditulis.`);
+  return { dilewati: false, ...agregat };
 }
 
 // Dijalankan langsung dari terminal
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  jalankan().catch((e) => {
+  const paksa = process.argv.includes('--paksa') || process.env.PAKSA === '1';
+  jalankan({ paksa }).catch((e) => {
     console.error('GAGAL:', e.message);
     process.exit(1);
   });

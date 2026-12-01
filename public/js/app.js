@@ -1,16 +1,16 @@
 /**
  * app.js — titik masuk dashboard: muat data, pilih kecamatan, tampilkan semua zona.
  */
-import { CONFIG } from './config.js?v=8';
-import { kategoriTHI } from './thi.js?v=8';
-import { muatSemua, gabungSlot, slotTerdekat, ringkasanHariIni, jam, angka } from './data.js?v=8';
-import { KATEGORI } from './thi.js?v=8';
+import { CONFIG } from './config.js?v=9';
+import { kategoriTHI } from './thi.js?v=9';
+import { muatSemua, adaDataBaru, gabungSlot, slotTerdekat, ringkasanHariIni, jam, angka } from './data.js?v=9';
+import { KATEGORI } from './thi.js?v=9';
 import {
   isiPilihanKecamatan, isiWaktuPembaruan, isiKartuUtama, isiPenjelasan, isiPeringatan, isiPrakiraanJam, ikonSVG,
   waktuPrakiraan,
-} from './render.js?v=8';
-import { renderTren } from './chart.js?v=8';
-import { buatPeta } from './map.js?v=8';
+} from './render.js?v=9';
+import { renderTren } from './chart.js?v=9';
+import { buatPeta } from './map.js?v=9';
 
 const KUNCI_SIMPAN = 'thi-bandung:kecamatan';
 let DATA = null;
@@ -152,11 +152,46 @@ async function mulai() {
     clearTimeout(jeda);
     jeda = setTimeout(() => { PETA?.ukurUlang(); tampilkan(); }, 200);
   });
-  // Perbarui slot terdekat tiap 10 menit, muat ulang data tiap 60 menit
+  // Geser "sekarang" tiap 10 menit, dan cek data baru secara berkala tanpa refresh halaman.
   setInterval(tampilkan, 10 * 60e3);
-  setInterval(async () => {
-    try { DATA = await muatSemua(); isiWaktuPembaruan(DATA.meta); tampilkan(); } catch { /* coba lagi nanti */ }
-  }, 60 * 60e3);
+  setInterval(cekPembaruan, CONFIG.MENIT_CEK_DATA * 60e3);
+  // Saat tab dibuka kembali (mis. laptop baru dibangunkan), langsung cek.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) cekPembaruan(); });
+}
+
+let sedangCek = false;
+async function cekPembaruan() {
+  if (sedangCek || document.hidden) return;
+  sedangCek = true;
+  try {
+    if (await adaDataBaru(DATA.meta)) {
+      DATA = await muatSemua();
+      isiPilihanKecamatan(DATA.latest, kodeAktif);
+      isiWaktuPembaruan(DATA.meta);
+      tampilkan();
+      beriTahu('Data BMKG terbaru sudah dimuat');
+    } else {
+      tampilkan(); // tetap geser slot "sekarang"
+    }
+  } catch (e) {
+    console.warn('Cek data baru gagal, dicoba lagi nanti.', e);
+  } finally {
+    sedangCek = false;
+  }
+}
+
+function beriTahu(teks) {
+  let el = document.getElementById('notifikasi');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'notifikasi';
+    el.setAttribute('role', 'status');
+    document.body.append(el);
+  }
+  el.textContent = teks;
+  el.classList.add('tampil');
+  clearTimeout(beriTahu.jeda);
+  beriTahu.jeda = setTimeout(() => el.classList.remove('tampil'), 4000);
 }
 
 mulai();

@@ -12,14 +12,20 @@ berbasis data prakiraan cuaca BMKG. Proyek mata kuliah Diseminasi Meteorologi, K
 ```
 API BMKG ──► Pipeline Node.js ──► public/data/*.json ──► Cloudflare Pages ──► Browser pengguna
  (151 kelurahan)  (GitHub Actions,     (disimpan di repo)     (hosting statis)     (HTML/CSS/JS)
-                   tiap 3 jam)
+                   cek tiap jam)
 ```
 
-1. **Pipeline** (`pipeline/`) dijalankan otomatis oleh GitHub Actions tiap 3 jam. Pipeline mengambil prakiraan
+1. **Pipeline** (`pipeline/`) dijalankan otomatis oleh GitHub Actions **setiap jam untuk mengecek** apakah BMKG sudah
+   merilis prakiraan baru (BMKG membuat prakiraan pukul 07.00 dan 19.00 WIB). Hanya bila prakiraannya baru, pipeline mengambil prakiraan
    151 kelurahan dari BMKG, merata-ratakan suhu dan kelembapan per kecamatan, menghitung THI, lalu menulis file JSON.
 2. **Data** (`public/data/`) disimpan di repositori, sehingga riwayat terkumpul otomatis.
 3. **Frontend** (`public/`) adalah halaman statis yang hanya membaca file JSON tersebut.
    Browser tidak memanggil API BMKG langsung, karena API BMKG tidak mengizinkan akses dari browser (CORS).
+4. **Pembaruan otomatis di browser.** Frontend membaca data langsung dari repositori GitHub
+   (`raw.githubusercontent.com`) dan membandingkannya dengan folder `data/` lokal, lalu memakai yang lebih baru.
+   Halaman yang sedang terbuka mengecek `meta.json` tiap 5 menit dan setiap kali tab dibuka kembali; bila ada data
+   baru, tampilan diperbarui sendiri dan muncul notifikasi kecil. Jadi dashboard di laptop (Live Server) pun selalu
+   menampilkan data terbaru **tanpa Sync dan tanpa refresh**. Bila GitHub tidak terjangkau, data lokal yang dipakai.
 
 ## Struktur folder
 
@@ -75,14 +81,16 @@ API BMKG ──► Pipeline Node.js ──► public/data/*.json ──► Cloud
    → pilih **Read and write permissions** → **Save**.
 5. Buka tab **Actions** → pilih **Update data BMKG** → **Run workflow**.
    Tunggu ±4 menit. Centang hijau berarti BMKG bisa diakses dari server GitHub, dan data contoh
-   sudah otomatis diganti data BMKG asli. Sejak itu pipeline berjalan sendiri tiap 3 jam.
+   sudah otomatis diganti data BMKG asli. Sejak itu pipeline mengecek BMKG sendiri setiap jam. Centang **paksa**
+   saat Run workflow bila ingin mengambil ulang semua data walau prakiraan BMKG belum berubah.
 
 > Kalau langkah 5 gagal karena BMKG menolak akses dari server GitHub, pipeline yang sama bisa
 > dijalankan dari laptop (lihat bagian berikut), lalu hasilnya di-commit lewat VS Code.
 
 ## Alur kerja sehari-hari
 
-- Sebelum mulai bekerja: **Source Control → Sync Changes**, supaya data terbaru dari pipeline ikut terunduh.
+- Untuk sekadar **melihat** data terbaru tidak perlu Sync: dashboard mengambilnya sendiri dari GitHub.
+- Sebelum **mengubah kode**: **Source Control → Sync Changes**, supaya commit data dari bot ikut terunduh dan tidak bentrok.
 - Setelah mengubah kode: tulis pesan singkat → **Commit** → **Sync Changes**.
 
 ## Menjalankan di laptop
@@ -91,7 +99,8 @@ Butuh **Node.js 20 atau lebih baru** (unduh dari nodejs.org, pilih versi LTS). J
 
 ```bash
 npm test               # uji rumus THI dan pipeline
-npm run update-data    # ambil data BMKG asli ke public/data (±3 menit)
+npm run update-data    # cek BMKG; ambil data lengkap bila prakiraan baru (±3 menit)
+npm run update-data -- --paksa   # ambil ulang semua data
 node tools/buat-data-contoh.mjs   # atau: buat data contoh untuk uji tampilan
 ```
 
@@ -108,7 +117,9 @@ Untuk melihat dashboard, halaman harus dibuka lewat server lokal (bukan klik dua
 | `FORM_URL` | Tautan Google Form. Kosong → tombol formulir disembunyikan |
 | `FORM_ENTRY` | ID isian Google Form untuk prefill otomatis (asal kunjungan, kecamatan, kategori THI) |
 | `JAM_TREN_LALU`, `JAM_TREN_DEPAN` | Rentang grafik tren |
-| `JAM_DATA_USANG` | Batas jam sebelum muncul peringatan "data belum diperbarui" |
+| `JAM_DATA_USANG` | Batas umur prakiraan BMKG (jam) sebelum muncul peringatan; bawaan 20 |
+| `DATA_REMOTE` | Alamat folder data di GitHub (sumber data terbaru). Ganti bila nama akun/repo berubah; kosongkan untuk hanya memakai data lokal |
+| `MENIT_CEK_DATA` | Selang pengecekan data baru di halaman yang sedang terbuka; bawaan 5 menit |
 
 **Tautan per anggota (untuk Instagram Story):** tambahkan `utm_source`, misalnya
 `https://<alamat-dashboard>/?utm_source=farhan`. Kalau `FORM_ENTRY.sumber` diisi, nilai ini
@@ -122,7 +133,8 @@ Tautan juga bisa diarahkan ke kecamatan tertentu: `?kec=32.73.02&utm_source=farh
 | Workflow merah, log "Semua permintaan ke BMKG gagal" | BMKG down atau menolak server GitHub. Data lama aman. Coba **Run workflow** lagi nanti, atau jalankan dari laptop. |
 | Workflow merah di langkah "Simpan data" | Izin belum diatur (lihat langkah 4 penyiapan). |
 | Pita kuning "DATA CONTOH" di dashboard | Pipeline belum pernah berhasil berjalan. |
-| Pita kuning "Data belum diperbarui sejak … jam" | Cek tab Actions: kemungkinan beberapa jadwal gagal berturut-turut. |
+| Pita kuning "Prakiraan BMKG terakhir dibuat … jam lalu" | Cek tab Actions: kemungkinan beberapa jadwal gagal berturut-turut, atau BMKG terlambat merilis prakiraan. |
+| Banyak run hijau tetapi tidak ada commit data baru | Normal: BMKG belum merilis prakiraan baru, jadi pipeline berhenti setelah pengecekan. |
 | Halaman kosong saat dibuka langsung dari file | Gunakan Live Server / `npx serve public` (modul JavaScript butuh server). |
 
 ## Batasan

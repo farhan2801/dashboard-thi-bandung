@@ -119,3 +119,42 @@ test('riwayat: slot masa depan yang hilang dari prakiraan terbaru dibuang', () =
   const data = JSON.parse(fs.readFileSync(path.join(dir, '2026-12.json'), 'utf8'));
   assert.deepEqual(Object.keys(data.kecamatan.K).map((k) => k.slice(11, 13)), ['01', '04', '05', '08']);
 });
+
+test('pipeline mengikuti BMKG: lewati bila prakiraan belum berubah, jalan penuh bila baru', async () => {
+  const { jalankan } = await import('../pipeline/run.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'data-'));
+  let analysis = '2026-12-01T00:00:00';
+  let panggilan = 0;
+  const fetchPalsu = async () => {
+    panggilan++;
+    return { ok: true, json: async () => respons([{ ...slotBMKG('10', 25, 80), analysis_date: analysis }]) };
+  };
+  const opsi = { fetchFn: fetchPalsu, jedaMs: 0, log: () => {}, dirData: dir };
+
+  // 1) belum ada data → proses lengkap 151 kelurahan
+  let r = await jalankan(opsi);
+  assert.equal(r.dilewati, false);
+  assert.equal(panggilan, 151);
+  const meta1 = JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf8'));
+  assert.equal(meta1.analysis_date, analysis);
+
+  // 2) prakiraan BMKG sama → hanya cek 3 kelurahan, data tidak ditulis ulang
+  panggilan = 0;
+  r = await jalankan(opsi);
+  assert.equal(r.dilewati, true);
+  assert.equal(panggilan, 3);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf8')).generated_at, meta1.generated_at);
+
+  // 3) BMKG merilis prakiraan baru → proses lengkap lagi
+  analysis = '2026-12-01T12:00:00';
+  panggilan = 0;
+  r = await jalankan(opsi);
+  assert.equal(r.dilewati, false);
+  assert.equal(panggilan, 3 + 151);
+
+  // 4) dipaksa → proses lengkap tanpa cek
+  panggilan = 0;
+  r = await jalankan({ ...opsi, paksa: true });
+  assert.equal(r.dilewati, false);
+  assert.equal(panggilan, 151);
+});

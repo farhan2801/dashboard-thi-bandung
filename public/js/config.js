@@ -29,4 +29,14 @@ export const CONFIG = {
   // BMKG merilis prakiraan pukul 07.00 & 19.00 WIB dan baru tersedia beberapa jam kemudian,
   // jadi umur 12–18 jam masih normal.
   JAM_DATA_USANG: 20,
+
+  // Sumber data utama: folder data langsung di repositori GitHub. Bot GitHub Actions menulis
+  // data baru ke sana, jadi dashboard (di laptop maupun situs publik) selalu membaca versi
+  // terbaru tanpa perlu Sync dari VS Code. Bila gagal (offline, dsb.), dashboard memakai
+  // folder data/ lokal. Kosongkan ('') untuk hanya memakai data lokal.
+  DATA_REMOTE: 'https://raw.githubusercontent.com/farhan2801/dashboard-thi-bandung/main/public/data/',
+
+  // Seberapa sering (menit) halaman yang sedang terbuka mengecek data baru.
+  // Bila ada, tampilan diperbarui sendiri tanpa perlu refresh.
+  MENIT_CEK_DATA: 5,
 };

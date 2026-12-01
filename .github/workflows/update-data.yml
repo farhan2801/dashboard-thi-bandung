@@ -1,11 +1,18 @@
-# Mengambil prakiraan BMKG secara otomatis dan menyimpan hasilnya ke folder public/data.
-# Berjalan tiap 3 jam (menit ke-15, waktu UTC) dan bisa dijalankan manual dari tab Actions.
+# Memperbarui data dashboard mengikuti BMKG.
+# Setiap jam (menit ke-23 UTC) pipeline mengecek apakah BMKG sudah merilis prakiraan baru;
+# data lengkap hanya diambil, diolah, dan disimpan bila prakiraannya memang baru.
+# Bisa juga dijalankan manual dari tab Actions (centang "paksa" untuk mengambil ulang).
 name: Update data BMKG
 
 on:
   schedule:
-    - cron: '15 */3 * * *'
+    - cron: '23 * * * *'
   workflow_dispatch:
+    inputs:
+      paksa:
+        description: 'Ambil ulang semua data walau prakiraan BMKG belum berubah'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -30,8 +37,10 @@ jobs:
       - name: Uji rumus THI
         run: npm test
 
-      - name: Ambil dan olah data BMKG
+      - name: Cek dan ambil data BMKG
         run: npm run update-data
+        env:
+          PAKSA: ${{ inputs.paksa && '1' || '' }}
 
       - name: Simpan data ke repositori
         run: |

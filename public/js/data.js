@@ -4,8 +4,10 @@
  * semua data berasal dari folder data/ yang ditulis pipeline.
  */
 
+import { CONFIG } from './config.js?v=9';
+
 async function muatJson(url, wajib = true) {
-  const res = await fetch(url, { cache: 'no-cache' });
+  const res = await fetch(url, { cache: 'no-store' });
   if (!res.ok) {
     if (wajib) throw new Error(`Gagal memuat ${url} (HTTP ${res.status})`);
     return null;
@@ -13,13 +15,44 @@ async function muatJson(url, wajib = true) {
   return res.json();
 }
 
-export async function muatSemua() {
+const waktuData = (meta) => Date.parse(meta?.generated_at ?? '') || 0;
+
+/** Penanda unik per pengecekan supaya browser tidak memakai salinan lama. */
+const penanda = () => `?t=${Math.floor(Date.now() / 60e3)}`;
+
+async function muatDari(dasar) {
+  const t = penanda();
   const [latest, meta, recent] = await Promise.all([
-    muatJson('data/latest.json'),
-    muatJson('data/meta.json'),
-    muatJson('data/history/recent.json', false), // boleh belum ada di hari pertama
+    muatJson(`${dasar}latest.json${t}`),
+    muatJson(`${dasar}meta.json${t}`),
+    muatJson(`${dasar}history/recent.json${t}`, false), // boleh belum ada di hari pertama
   ]);
-  return { latest, meta, recent };
+  return { latest, meta, recent, sumber: dasar };
+}
+
+/**
+ * Muat data dari GitHub (selalu terbaru) dan dari folder lokal, lalu pakai yang lebih baru.
+ * Salah satu boleh gagal; galat hanya dilempar bila keduanya gagal.
+ */
+export async function muatSemua() {
+  const calon = [muatDari('data/')];
+  if (CONFIG.DATA_REMOTE) calon.push(muatDari(CONFIG.DATA_REMOTE));
+  const hasil = await Promise.allSettled(calon);
+  const ok = hasil.filter((h) => h.status === 'fulfilled').map((h) => h.value);
+  if (ok.length === 0) throw hasil[0].reason;
+  return ok.reduce((a, b) => (waktuData(b.meta) > waktuData(a.meta) ? b : a));
+}
+
+/** Cek ringan: hanya meta.json. Mengembalikan true bila ada data lebih baru dari `metaSekarang`. */
+export async function adaDataBaru(metaSekarang) {
+  const dasar = [CONFIG.DATA_REMOTE, 'data/'].filter(Boolean);
+  for (const d of dasar) {
+    try {
+      const meta = await muatJson(`${d}meta.json${penanda()}`);
+      if (waktuData(meta) > waktuData(metaSekarang)) return true;
+    } catch { /* coba sumber berikutnya */ }
+  }
+  return false;
 }
 
 /** Gabungkan riwayat 48 jam + prakiraan terbaru untuk satu kecamatan, urut waktu. */

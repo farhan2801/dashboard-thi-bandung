@@ -364,3 +364,15 @@ body.memuat .nilai-besar { opacity: 0.4; }
 .cincin-anotasi { fill: none; stroke: var(--teks); stroke-width: 1.25; }
 .tick-hari { font-weight: 600; fill: var(--teks); }
 .titik-aktif { r: 6; }
+
+/* Notifikasi kecil saat data baru dimuat otomatis */
+#notifikasi {
+  position: fixed; left: 50%; bottom: 1.25rem; z-index: 1000;
+  transform: translate(-50%, 150%); opacity: 0;
+  padding: .6rem 1rem; border-radius: 999px;
+  background: #1f3b57; color: #fff; font-size: .875rem; font-weight: 500;
+  box-shadow: 0 6px 20px rgb(0 0 0 / .2);
+  transition: transform .3s ease, opacity .3s ease; pointer-events: none;
+}
+#notifikasi.tampil { transform: translate(-50%, 0); opacity: 1; }
+@media (prefers-reduced-motion: reduce) { #notifikasi { transition: none; } }

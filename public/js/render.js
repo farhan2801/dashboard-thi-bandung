@@ -2,8 +2,8 @@
  * render.js — mengisi zona-zona dashboard (lihat index.html).
  * Semua teks dimasukkan dengan textContent (bukan innerHTML) agar aman.
  */
-import { KATEGORI, kategoriTHI } from './thi.js?v=8';
-import { jam, tanggal, angka, kunciHari, jamWIB } from './data.js?v=8';
+import { KATEGORI, kategoriTHI } from './thi.js?v=9';
+import { jam, tanggal, angka, kunciHari, jamWIB } from './data.js?v=9';
 
 const $ = (id) => document.getElementById(id);
 
