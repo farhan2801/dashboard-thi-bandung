@@ -1,9 +1,9 @@
 {
   "contoh": false,
   "versi_data": 2,
-  "kisi_jam_wib": "00.00, 03.00, 06.00, …",
-  "generated_at": "2026-12-20T13:38:25.086Z",
-  "analysis_date": "2026-12-20T12:00:00",
+  "kisi_jam_wib": "01.00, 04.00, 07.00, …",
+  "generated_at": "2026-12-21T02:26:02.337Z",
+  "analysis_date": "2026-12-21T00:00:00",
   "kelurahan_total": 151,
   "kelurahan_ok": 151,
   "kecamatan_ok": 30,
