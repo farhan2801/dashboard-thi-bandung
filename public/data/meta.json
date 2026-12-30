@@ -1,16 +1,17 @@
 {
   "contoh": false,
   "versi_data": 2,
-  "kisi_jam_wib": "00.00, 03.00, 06.00, …",
-  "generated_at": "2026-12-29T13:48:44.514Z",
-  "analysis_date": "2026-12-29T12:00:00",
+  "kisi_jam_wib": "01.00, 04.00, 07.00, …",
+  "generated_at": "2026-12-30T02:53:28.779Z",
+  "analysis_date": "2026-12-30T00:00:00",
   "kelurahan_total": 151,
   "kelurahan_ok": 151,
   "kecamatan_ok": 30,
   "gagal": [],
   "riwayat_bulan": [
     "2026-11",
-    "2026-12"
+    "2026-12",
+    "2027-01"
   ],
   "sumber": "BMKG (Badan Meteorologi, Klimatologi, dan Geofisika)"
 }
